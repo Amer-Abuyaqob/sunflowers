@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#000000" />
-    <title>Sunflowers</title>
+    <title>Althea</title>
     <style>
       html,
       body {
@@ -20,6 +20,7 @@
         width: 100%;
         height: 100%;
         display: block;
+        opacity: 0;
       }
       #loading,
       #hint {
@@ -40,7 +41,99 @@
       }
       #hint {
         bottom: 22px;
-        animation: fade 1s ease 4.2s forwards;
+        opacity: 0;
+      }
+      #hint.show {
+        animation: fade 1s ease 4.5s forwards;
+        opacity: 1;
+      }
+      #gate {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        background: #000;
+      }
+      button {
+        appearance: none;
+        -webkit-appearance: none;
+      }
+      #name,
+      #card {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        background: #000;
+        padding: 28px 24px;
+        box-sizing: border-box;
+      }
+      #name {
+        width: 100%;
+        border: 0;
+        cursor: pointer;
+      }
+      .gold-name {
+        font:
+          400 clamp(64px, 14vw, 120px) / 1 Georgia,
+          "Iowan Old Style",
+          Palatino,
+          serif;
+        letter-spacing: 0.06em;
+        color: #f2c14d;
+        text-shadow: 0 0 28px rgba(242, 193, 77, 0.45);
+      }
+      .tap,
+      #budtap {
+        font:
+          13px/1 Georgia,
+          serif;
+        letter-spacing: 0.22em;
+        color: rgba(242, 193, 77, 0.72);
+      }
+      #card p {
+        margin: 0;
+        max-width: 18em;
+        text-align: center;
+        font:
+          400 clamp(22px, 4.6vw, 34px) / 1.5 Georgia,
+          "Iowan Old Style",
+          Palatino,
+          serif;
+        color: #f6e7c1;
+      }
+      #open {
+        border: 1px solid rgba(242, 193, 77, 0.75);
+        background: transparent;
+        color: #f2c14d;
+        border-radius: 999px;
+        padding: 12px 32px;
+        font:
+          15px/1 Georgia,
+          serif;
+        letter-spacing: 0.18em;
+        cursor: pointer;
+      }
+      #budtap {
+        position: fixed;
+        inset: 0;
+        z-index: 2;
+        border: 0;
+        background: transparent;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 28px;
+        cursor: pointer;
+      }
+      #name[hidden],
+      #card[hidden],
+      #gate[hidden],
+      #budtap[hidden],
+      #hint[hidden] {
+        display: none !important;
       }
       #err {
         position: fixed;
@@ -59,8 +152,23 @@
     </style>
   </head>
   <body>
-    <div id="loading">growing…</div>
-    <div id="hint">move to look · click to pause</div>
+    <div id="gate">
+      <button type="button" id="name">
+        <span class="gold-name">Althea</span>
+        <span class="tap">tap</span>
+      </button>
+      <!-- Card locked 10 Dec 2026. Do not rewrite unless Amer asks. -->
+      <div id="card" hidden>
+        <p>
+          I got you these.<br />
+          They last forever.<br />
+          Just in case the real ones go bad.
+        </p>
+        <button type="button" id="open">open</button>
+      </div>
+    </div>
+    <button type="button" id="budtap" hidden>tap</button>
+    <p id="hint" hidden>move to look · click to pause</p>
     <canvas id="c"></canvas>
     <script>
       const TAU = Math.PI * 2;
@@ -564,9 +672,11 @@
         }
       }
 
-      function addBud(center, axis, L) {
+      function addBud(center, axis, L, opts = {}) {
         const fr = makeFrame(center, axis);
-        for (let i = 0; i < 6400; i++) {
+        const count = opts.n || 6400;
+        const hairEvery = opts.hairEvery || 22;
+        for (let i = 0; i < count; i++) {
           const s = Math.pow(rand(), 0.85);
           const th = rnd(0, TAU);
           const rib = Math.cos(5 * th);
@@ -586,7 +696,7 @@
           if (s > 0.7) c = mix(c, COL.gold, smooth(0.7, 0.95, s) * 0.7);
           const p = fr.pt(local);
           PTS.put(p, shade(c, n, 0.32), [0, 0, 0], rand(), 0);
-          if (i % 22 === 0)
+          if (i % hairEvery === 0)
             addHair(
               p,
               n,
@@ -652,7 +762,7 @@
 attribute vec3 aPos, aCol, aVec;
 attribute vec2 aSF;
 uniform mat3 uR;
-uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uScale, uLift;
+uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uScale, uLift, uGrow;
 varying vec4 vC;
 vec3 flow(vec3 p, float t){
   return vec3(
@@ -671,9 +781,13 @@ void main(){
   p += tip * hv;
   vec3 q = uR * p;
   float w = 4.6 - q.z;
+  float birth = clamp((aPos.y + 1.75) / 3.2, 0.0, 1.0);
+  float appear = smoothstep(birth - 0.02, birth + 0.16, uGrow);
   gl_Position = vec4(q.x * uF / uAsp, (q.y + uLift) * uF, (-q.z * 0.16 - uBias) * w, w);
-  gl_PointSize = clamp(uPs * 5.2 / w, 1.0, 6.5);
-  vC = vec4(aCol, uAlpha * (1.0 - 0.5 * tip));
+  float shown = step(0.04, appear);
+  gl_Position = gl_Position * shown + (1.0 - shown) * vec4(0.0, 0.0, 2.0, 1.0);
+  gl_PointSize = clamp(uPs * 5.2 / w, 1.0, 6.5) * appear;
+  vC = vec4(aCol, uAlpha * (1.0 - 0.5 * tip) * appear);
 }`;
       const FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
 
@@ -720,6 +834,7 @@ void main(){
         "uHair",
         "uScale",
         "uLift",
+        "uGrow",
       ]) {
         U[n] = gl.getUniformLocation(prog, n);
       }
@@ -761,6 +876,38 @@ void main(){
       let paused = false;
       let pointerDown = false;
       let pointerMoved = false;
+      let stage = "name";
+      let growT = 0;
+      let built = false;
+      const gate = document.getElementById("gate");
+      const nameBtn = document.getElementById("name");
+      const cardEl = document.getElementById("card");
+      const openBtn = document.getElementById("open");
+      const budBtn = document.getElementById("budtap");
+      const hint = document.getElementById("hint");
+
+      function renderStage() {
+        nameBtn.hidden = stage !== "name";
+        cardEl.hidden = stage !== "card";
+        gate.hidden = stage !== "name" && stage !== "card";
+        budBtn.hidden = stage !== "bud";
+        cv.style.opacity = stage === "name" || stage === "card" ? "0" : "1";
+        if (stage === "bud" && !built) budBtn.textContent = "one moment";
+        else if (stage === "bud") budBtn.textContent = "tap";
+      }
+
+      function go(next) {
+        if (next === "grow" && !built) return;
+        if (next === "grow") growT = t;
+        stage = next;
+        renderStage();
+      }
+
+      nameBtn.addEventListener("click", () => go("card"));
+      openBtn.addEventListener("click", () => go("bud"));
+      budBtn.addEventListener("click", () => {
+        if (built) go("grow");
+      });
       addEventListener("pointermove", (e) => {
         mouse.tx = (e.clientX / cssW) * 2 - 1;
         mouse.ty = (e.clientY / cssH) * 2 - 1;
@@ -771,19 +918,58 @@ void main(){
         pointerMoved = false;
       });
       addEventListener("pointerup", () => {
-        if (!pointerMoved) paused = !paused;
+        if (stage === "garden" && !pointerMoved) paused = !paused;
         pointerDown = false;
       });
       addEventListener("keydown", (e) => {
-        if (e.key === " " || e.key === "k") {
-          paused = !paused;
-          e.preventDefault();
-        }
+        if (e.key !== " " && e.key !== "Enter") return;
+        e.preventDefault();
+        if (stage === "name") go("card");
+        else if (stage === "card") go("bud");
+        else if (stage === "bud") go("grow");
+        else if (stage === "garden") paused = !paused;
       });
 
       let buffers = null;
+      let solo = null;
       let t = 0;
       let last = performance.now();
+
+      function buildSolo() {
+        const soloPts = Bag();
+        const soloHair = Bag();
+        const ptsPut = PTS.put;
+        const hairPut = HAIR.put;
+        PTS.put = soloPts.put;
+        HAIR.put = soloHair.put;
+        addBud([0, -0.72, 0.12], [0.02, 0.98, 0.16], 1.7, {
+          n: 24000,
+          hairEvery: 70,
+        });
+        PTS.put = ptsPut;
+        HAIR.put = hairPut;
+        return { pts: upload(soloPts), hair: upload(soloHair) };
+      }
+
+      function drawMesh(mesh, grow, alpha, scale, lift) {
+        gl.uniform1f(U.uGrow, grow);
+        gl.uniform1f(U.uScale, scale);
+        gl.uniform1f(U.uLift, lift);
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+        gl.uniform1f(U.uAlpha, alpha);
+        gl.uniform1f(U.uBias, 0);
+        bind(mesh.pts);
+        gl.drawArrays(gl.POINTS, 0, mesh.pts.n);
+        if (!mesh.hair) return;
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.depthMask(false);
+        gl.uniform1f(U.uAlpha, alpha * 0.72);
+        gl.uniform1f(U.uBias, 0.004);
+        bind(mesh.hair);
+        gl.drawArrays(gl.LINES, 0, mesh.hair.n);
+      }
 
       function frame(now) {
         const dt = Math.min(0.05, (now - last) / 1000);
@@ -814,26 +1000,40 @@ void main(){
           Math.max(1.55, (Math.min(cv.height, cv.width) / 900) * 2.45),
         );
         gl.uniform1f(U.uHair, 1);
-        gl.uniform1f(U.uScale, 1);
 
-        gl.disable(gl.BLEND);
-        gl.depthMask(true);
-        gl.uniform1f(U.uAlpha, 1);
-        gl.uniform1f(U.uBias, 0);
-        bind(buffers.pts);
-        gl.drawArrays(gl.POINTS, 0, buffers.pts.n);
+        let grow = 0;
+        let soloAlpha = 0;
+        if (stage === "bud") soloAlpha = 1;
+        if (stage === "grow" || stage === "garden") {
+          const age = Math.max(0, t - growT);
+          const x = clamp(age / 11);
+          grow = x * x * (3 - 2 * x);
+          soloAlpha = stage === "grow" ? Math.max(0, 1 - age / 2.4) : 0;
+          if (stage === "grow" && x >= 1) {
+            stage = "garden";
+            hint.hidden = false;
+            hint.classList.add("show");
+          }
+        }
 
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-        gl.uniform1f(U.uAlpha, 0.14);
-        gl.uniform1f(U.uBias, 0.035);
-        bind(buffers.conn);
-        gl.drawArrays(gl.LINES, 0, buffers.conn.n);
-        gl.uniform1f(U.uAlpha, 0.72);
-        gl.uniform1f(U.uBias, 0.004);
-        bind(buffers.hair);
-        gl.drawArrays(gl.LINES, 0, buffers.hair.n);
+        const lift = 0.04 + Math.max(0, 0.62 * (1 - asp));
+        if (grow > 0.001) {
+          drawMesh(buffers, grow, 1, 1, lift);
+          if (grow > 0.82) {
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.depthMask(false);
+            gl.uniform1f(U.uAlpha, 0.14);
+            gl.uniform1f(U.uBias, 0.035);
+            gl.uniform1f(U.uGrow, 1);
+            bind(buffers.conn);
+            gl.drawArrays(gl.LINES, 0, buffers.conn.n);
+          }
+        }
+        if (solo && soloAlpha > 0.01) {
+          gl.clear(gl.DEPTH_BUFFER_BIT);
+          drawMesh(solo, 1, soloAlpha, 1.45, 0.08);
+        }
         requestAnimationFrame(frame);
       }
 
@@ -854,9 +1054,10 @@ void main(){
             hair: upload(HAIR),
             conn: upload(CONN),
           };
+          solo = buildSolo();
+          built = true;
           resize();
-          const loading = document.getElementById("loading");
-          if (loading) loading.remove();
+          renderStage();
           requestAnimationFrame(frame);
         } catch (err) {
           showError(err);
